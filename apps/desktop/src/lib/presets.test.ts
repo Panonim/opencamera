@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { MAX_PRESETS, addPreset, pickPhone, removePreset, type Preset } from "./presets";
 
-const base = { mirror: false, rotation: 0, brightness: 0, contrast: 0, framing: "fit", placeholder: "card", outputSize: "1080p" } as const;
+const base = {
+  mirror: false,
+  rotation: 0,
+  brightness: 0,
+  contrast: 0,
+  framing: "fit",
+  placeholder: "card",
+  outputSize: "1080p",
+  background: { mode: "off", blur: 60, color: "#00b140", image: null },
+} as const;
 const make = (id: string, name = id): Preset => ({ id, name, phone: { resolution: "1080p", fps: 30, quality: "balanced", bitrate: "auto", batterySaver: true }, processing: base });
 
 describe("presets", () => {

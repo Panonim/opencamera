@@ -1,5 +1,6 @@
 //! Desktop side of OpenCamera that pairs a phone, receives its video and feeds the virtual camera.
 
+pub mod background;
 pub mod decoder;
 mod engine;
 pub mod net;
