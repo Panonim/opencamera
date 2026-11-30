@@ -266,7 +266,28 @@
     },
     "grid": "Grid overlay",
     "gridBody": "Rule-of-thirds guide in the preview only.",
-    "resetImage": "Reset image adjustments"
+    "resetImage": "Reset image adjustments",
+    "backgroundTitle": "Virtual background",
+    "backgroundBadge": "AI",
+    "background": "Background",
+    "backgroundBody": "Replace what's behind you. The person is detected on this computer, so nothing is uploaded.",
+    "backgroundMode": {
+      "off": "Off",
+      "blur": "Blur",
+      "color": "Color",
+      "image": "Image"
+    },
+    "blurStrength": "Blur strength",
+    "blurStrengthBody": "Higher values hide more of the room and use a little less detail.",
+    "backgroundColor": "Background color",
+    "backgroundColorBody": "A solid color behind you, handy for green screens and editors.",
+    "backgroundImage": "Background picture",
+    "backgroundImageBody": "A photo or drawing shown behind you. It is scaled to fill the frame.",
+    "backgroundImageError": "Couldn't use that picture",
+    "chooseImage": "Choose picture",
+    "replaceImage": "Replace",
+    "removeImage": "Remove picture",
+    "backgroundHint": "Best results: 720p or 1080p output, head and shoulders in view, and even lighting. The first frame after enabling can take a moment while the AI model loads."
   },
   "settings": {
     "description": "Changes are applied when you click Save changes.",

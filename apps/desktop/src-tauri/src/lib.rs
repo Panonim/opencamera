@@ -270,7 +270,7 @@ fn save_settings(handle: &AppHandle, settings: Settings) -> Result<(), String> {
     std::fs::write(&app.settings_path, json).map_err(|e| format!("Could not save settings: {e}"))?;
     app.with_engine(|e| {
         if previous.processing != settings.processing {
-            e.set_processing(settings.processing);
+            e.set_processing(settings.processing.clone());
         }
         if previous.developer_mode != settings.developer_mode {
             e.set_developer(settings.developer_mode);
@@ -339,7 +339,7 @@ pub fn run() {
                 EngineConfig {
                     data_dir,
                     network: settings.network(),
-                    processing: settings.processing,
+                    processing: settings.processing.clone(),
                     accept_reconnects: settings.auto_reconnect,
                     developer: settings.developer_mode,
                 },

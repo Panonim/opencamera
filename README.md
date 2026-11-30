@@ -19,10 +19,24 @@ Connecting takes a few seconds and needs no app on the phone. Open OpenCamera on
 | macOS | `.dmg` | [Download](https://github.com/Panonim/opencamera/releases/latest/download/OpenCamera-macos.dmg) |
 | Linux | `.deb` or `.AppImage` | [.deb](https://github.com/Panonim/opencamera/releases/latest/download/OpenCamera-linux.deb) or [.AppImage](https://github.com/Panonim/opencamera/releases/latest/download/OpenCamera-linux.AppImage) |
 
+## Build from source (Windows)
+
+```powershell
+npm install
+npm run build:desktop
+cargo build -p opencamera-vcam-win-source --release
+New-Item -ItemType Directory -Force apps/desktop/src-tauri/resources | Out-Null
+Copy-Item target/release/opencamera_vcam.dll apps/desktop/src-tauri/resources/
+npx tauri build --no-bundle
+```
+
+The standalone executable is written to `target/release/OpenCamera.exe`. The virtual camera driver is bundled from the DLL above; the preview and virtual backgrounds work even before the driver is installed.
+
 ## Features
 
 - No app on the phone: it streams from the phone's browser after a QR code scan
 - Virtual camera driver installed from the app on Windows, macOS and Linux
+- On-device virtual backgrounds: blur, solid color or a custom picture
 - Frame rate adapts automatically to phone heat and battery level
 - Live stream stats: dropped frames, packet loss and round trip time
 - Single-use pairing codes that expire after 5 minutes

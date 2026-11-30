@@ -1,5 +1,6 @@
 //! Turns, flips, resizes and adjusts the brightness of each frame to fit the virtual camera picture.
 
+use crate::background::{BackgroundProcessor, BackgroundSettings};
 use serde::{Deserialize, Serialize};
 
 /// Picture size the virtual camera outputs, incoming frames are fitted to it.
@@ -41,7 +42,7 @@ pub enum Placeholder {
     Freeze,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ProcessingSettings {
     pub mirror: bool,
@@ -54,6 +55,8 @@ pub struct ProcessingSettings {
     pub framing: Framing,
     pub placeholder: Placeholder,
     pub output_size: OutputSize,
+    /// Virtual background applied after the frame is fitted and adjusted.
+    pub background: BackgroundSettings,
 }
 
 /// A decoded video frame borrowed from the decoder.
@@ -97,24 +100,26 @@ pub struct Processor {
     /// Output width and height, matching the length of `out`.
     size: (usize, usize),
     out: Vec<u8>,
+    background: BackgroundProcessor,
 }
 
 impl Processor {
     pub fn new(settings: ProcessingSettings) -> Self {
         let mut p = Self {
-            settings,
+            settings: settings.clone(),
             key: None,
             maps: Maps::default(),
             lut: [0; 256],
             size: (0, 0),
             out: Vec::new(),
+            background: BackgroundProcessor::default(),
         };
         p.set_settings(settings);
         p
     }
 
     pub fn settings(&self) -> ProcessingSettings {
-        self.settings
+        self.settings.clone()
     }
 
     /// Output width and height in pixels.
@@ -123,15 +128,16 @@ impl Processor {
     }
 
     pub fn set_settings(&mut self, s: ProcessingSettings) {
+        self.background.configure(&s.background);
         self.settings = s;
         self.key = None;
-        if self.size != s.output_size.dimensions() {
-            self.size = s.output_size.dimensions();
+        if self.size != self.settings.output_size.dimensions() {
+            self.size = self.settings.output_size.dimensions();
             self.out = vec![0; self.size.0 * self.size.1 * 3 / 2];
             fill_black(&mut self.out, self.size);
         }
-        let gain = (100 + s.contrast.clamp(-100, 100)) as f32 / 100.0;
-        let offset = s.brightness.clamp(-100, 100) as f32 * 1.28;
+        let gain = (100 + self.settings.contrast.clamp(-100, 100)) as f32 / 100.0;
+        let offset = self.settings.brightness.clamp(-100, 100) as f32 * 1.28;
         for (i, v) in self.lut.iter_mut().enumerate() {
             *v = ((i as f32 - 128.0) * gain + 128.0 + offset).round().clamp(16.0, 235.0) as u8;
         }
@@ -180,6 +186,7 @@ impl Processor {
                 }
             }
         }
+        self.background.apply(&mut self.out, self.size);
         &self.out
     }
 
@@ -343,7 +350,7 @@ mod tests {
     fn output_matches_chosen_size() {
         for (size, w, h) in [(OutputSize::P720, 1280, 720), (OutputSize::P1080, 1920, 1080), (OutputSize::P2160, 3840, 2160)] {
             let s = ProcessingSettings { output_size: size, ..Default::default() };
-            let out = run(s, 640, 360, |_, _| 200);
+            let out = run(s.clone(), 640, 360, |_, _| 200);
             assert_eq!(out.len(), w * h * 3 / 2);
             assert_eq!(out[(h / 2) * w + w / 2], 200);
             assert_eq!(Processor::new(s).placeholder().len(), w * h * 3 / 2);

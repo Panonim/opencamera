@@ -33,6 +33,14 @@ export interface Stats {
   phone: PhoneStats | null;
 }
 
+export interface Background {
+  mode: "off" | "blur" | "color" | "image";
+  blur: number;
+  color: string;
+  /** A data URL or file path for a background picture. */
+  image: string | null;
+}
+
 export interface Processing {
   mirror: boolean;
   rotation: 0 | 90 | 180 | 270;
@@ -41,6 +49,7 @@ export interface Processing {
   framing: "fit" | "fill";
   placeholder: "card" | "black" | "freeze";
   outputSize: "720p" | "1080p" | "2160p";
+  background: Background;
 }
 
 export interface Settings {
