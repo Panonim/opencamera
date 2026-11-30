@@ -1,8 +1,13 @@
 use opencamera_vcam::shm;
 use windows::Win32::System::SystemInformation::GetTickCount64;
 
-/// Frames older than this many milliseconds mean the app has stopped sending.
-const STALE_MS: u64 = 2000;
+/// Frames older than this many milliseconds are no longer considered live.
+const STALE_MS: u64 = 5000;
+/// Only show the plain idle picture after the app has really stopped sending for this long.
+const IDLE_AFTER_MS: u64 = 15000;
+/// How often the shared frame buffer is reopened by name, since the camera service
+/// may replace it when a camera app attaches or detaches.
+const MAPPING_REFRESH_MS: u64 = 500;
 /// Size of the plain idle picture, kept tiny since it scales up to any size unchanged.
 const IDLE_SIZE: (usize, usize) = (64, 36);
 
@@ -11,28 +16,51 @@ pub struct FrameReader {
     mapping: Option<shm::Mapping>,
     last_attempt: u64,
     frame: Vec<u8>,
+    scratch: Vec<u8>,
+    last_good: u64,
+    have_frame: bool,
     /// Width and height of the picture held in `frame`.
     size: (usize, usize),
 }
 
 impl FrameReader {
     pub fn new(name: &'static str) -> Self {
-        let mut r = Self { name, mapping: shm::Mapping::open_or_create(name), last_attempt: unsafe { GetTickCount64() }, frame: vec![0; shm::FRAME_SIZE], size: IDLE_SIZE };
+        let mut r = Self {
+            name,
+            mapping: shm::Mapping::open_or_create(name),
+            last_attempt: unsafe { GetTickCount64() },
+            frame: vec![0; shm::FRAME_SIZE],
+            scratch: vec![0; shm::FRAME_SIZE],
+            last_good: 0,
+            have_frame: false,
+            size: IDLE_SIZE,
+        };
         r.fill_idle();
         r
     }
 
-    /// Loads the newest frame from the app, or a plain dark frame if none is coming in.
+    /// Loads the newest whole frame. A failed or torn read keeps the previous
+    /// picture, so a single bad sample cannot flash a dark frame in a camera app.
     fn refresh(&mut self) {
         let now = unsafe { GetTickCount64() };
-        if self.mapping.is_none() && now - self.last_attempt > 1000 {
+        if now - self.last_attempt >= MAPPING_REFRESH_MS {
             self.last_attempt = now;
             self.mapping = shm::Mapping::open_or_create(self.name);
         }
-        let read = self.mapping.as_ref().and_then(|m| unsafe { shm::read_frame(m.ptr(), m.size(), &mut self.frame) });
+        let read = self.mapping.as_ref().and_then(|m| unsafe { shm::read_frame(m.ptr(), m.size(), &mut self.scratch) });
         match read {
-            Some((t, w, h)) if now.saturating_sub(t) < STALE_MS => self.size = (w as usize, h as usize),
-            _ => self.fill_idle(),
+            Some((t, w, h)) if now.saturating_sub(t) < STALE_MS => {
+                let len = (w as usize) * (h as usize) * 3 / 2;
+                self.frame[..len].copy_from_slice(&self.scratch[..len]);
+                self.size = (w as usize, h as usize);
+                self.last_good = now;
+                self.have_frame = true;
+            }
+            _ if !self.have_frame || now.saturating_sub(self.last_good) > IDLE_AFTER_MS => {
+                self.fill_idle();
+                self.last_good = now;
+            }
+            _ => {}
         }
     }
 
@@ -41,6 +69,7 @@ impl FrameReader {
         self.size = IDLE_SIZE;
         self.frame[..w * h].fill(24);
         self.frame[w * h..w * h * 3 / 2].fill(128);
+        self.have_frame = true;
     }
 
     /// Writes the current frame at the requested size in NV12 format.
