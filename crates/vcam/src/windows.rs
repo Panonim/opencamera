@@ -23,6 +23,8 @@ pub const CLSID: GUID = GUID::from_u128(0xad527b53_2560_4330_bfda_6d8197ec41de);
 pub const CLSID_DSHOW: GUID = GUID::from_u128(0x5f3b8c71_9d2e_4a6b_8c41_2e7d9a0b6f13);
 pub const INSTALL_FLAG: &str = "--install-vcam";
 pub const UNINSTALL_FLAG: &str = "--uninstall-vcam";
+/// How often the frame buffer handle is refreshed by name.
+const MAPPING_REFRESH: Duration = Duration::from_millis(250);
 
 type CreateFn = unsafe extern "system" fn(
     MFVirtualCameraType,
@@ -327,7 +329,8 @@ fn write(m: &shm::Mapping, nv12: &[u8], width: u32, height: u32) -> Result<()> {
 struct MediaFoundationCam {
     camera: IMFVirtualCamera,
     mapping: Option<shm::Mapping>,
-    last_attempt: Instant,
+    /// The camera service can replace the shared buffer when an app opens the camera.
+    last_mapping_refresh: Instant,
 }
 
 // Safe to move between threads because the camera is only used again when it is closed.
@@ -355,15 +358,16 @@ fn open_media_foundation(create: CreateFn) -> Result<Box<dyn VirtualCamera>> {
         let camera = <IMFVirtualCamera as windows::core::Interface>::from_raw(raw);
         camera.Start(None).map_err(|e| Error::Os(format!("virtual camera start: {e}")))?;
         tracing::info!("virtual camera registered");
-        Ok(Box::new(MediaFoundationCam { camera, mapping: shm::Mapping::open_or_create(shm::GLOBAL_NAME), last_attempt: Instant::now() }))
+        Ok(Box::new(MediaFoundationCam { camera, mapping: shm::Mapping::open_or_create(shm::GLOBAL_NAME), last_mapping_refresh: Instant::now() }))
     }
 }
 
 impl VirtualCamera for MediaFoundationCam {
     fn send(&mut self, nv12: &[u8], width: u32, height: u32) -> Result<()> {
-        // Retries opening shared memory once a second until the Windows camera service creates it.
-        if self.mapping.is_none() && self.last_attempt.elapsed() > Duration::from_secs(1) {
-            self.last_attempt = Instant::now();
+        // The camera service may recreate the buffer when a camera app attaches.
+        // Refreshing by name keeps us writing to the mapping readers actually use.
+        if self.last_mapping_refresh.elapsed() >= MAPPING_REFRESH {
+            self.last_mapping_refresh = Instant::now();
             self.mapping = shm::Mapping::open_or_create(shm::GLOBAL_NAME);
         }
         self.mapping.as_ref().map_or(Ok(()), |m| write(m, nv12, width, height))
